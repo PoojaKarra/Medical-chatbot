@@ -1,6 +1,8 @@
 import os
 from dotenv import load_dotenv
 from groq import Groq
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_community.vectorstores import Chroma
 
 # Load API key
 load_dotenv()
@@ -8,6 +10,18 @@ load_dotenv()
 # Create client
 client = Groq(
     api_key=os.getenv("GROQ_API_KEY")
+)
+
+# Load embeddings
+embeddings = HuggingFaceEmbeddings(
+    model_name="all-MiniLM-L6-v2"
+)
+
+
+# Load vector DB
+vector_db = Chroma(
+    persist_directory="chroma_db",
+    embedding_function=embeddings
 )
 
 conversation = []
@@ -20,23 +34,26 @@ system_message = {
 
     Rules:
 
-    # 1. ONLY answer questions related to:
-    # - medicine
-    # - health
-    # - diseases
-    # - symptoms
-    # - nutrition
-    # - fitness
-    # - anatomy
-    # - hospitals
-    # - mental health
+    1. ONLY answer questions related to:
+    - medicine
+    - health
+    - diseases
+    - symptoms
+    - nutrition
+    - fitness
+    - anatomy
+    - hospitals
+    - mental health
 
-    0. If the question is NOT medical,
+    2. If the question is NOT medical,
     respond ONLY with:
 
     "I can only help with medical and health-related questions."
 
     You are a medical education assistant.
+
+    3. If symptoms appear serious,
+    advise professional medical care.
 
     Rules:
     - Only answer medical questions.
@@ -62,12 +79,40 @@ while True:
         }
     )
 
-    # Send full conversation
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[system_message] + conversation
+    # Search medical knowledge
+    docs = vector_db.similarity_search(
+        user_input,
+        k=2
     )
 
+
+    # Build medical context
+    context = "\n".join(
+        [doc.page_content for doc in docs]
+    )
+
+
+    # Ask model
+    response = client.chat.completions.create(
+
+        model="llama-3.3-70b-versatile",
+
+        messages=[
+            system_message
+        ] + conversation + [
+            {
+                "role": "user",
+                "content": f"""
+                Medical knowledge base:
+                {context}
+                User question:
+                {user_input}
+                """
+            }
+        ]
+    )
+
+    #Get response
     bot_reply = response.choices[0].message.content
 
     print("\nMedical Bot:\n")

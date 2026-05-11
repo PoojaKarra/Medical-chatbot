@@ -1,0 +1,6 @@
+pip install groq
+pip install python-dotenv
+pip install groq python-dotenv
+python -m venv venv
+venv\Scripts\activate
+pip install langchain langchain-community chromadb sentence-transformers
